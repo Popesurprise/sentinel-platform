@@ -1,8 +1,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - policies.yaml
-  - deployment.yaml
+- policies.yaml
+- deployment.yaml
 images:
-  - name: ghcr.io/popesurprise/orders-api
-    newTag: dev
+- name: ghcr.io/popesurprise/orders-api
+  newName: ghcr.io/popesurprise/orders-api
+  newTag: af9e9e1531ec5130b8d79437ef07fcb139df623d
