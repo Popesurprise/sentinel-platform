@@ -1,0 +1,15 @@
+# 1 control plane + 3 workers, so topology spread, PDBs and node-drain chaos mean something.
+# Default CNI disabled so we can install Calico (kindnet does not enforce NetworkPolicy).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: sentinel
+networking:
+  disableDefaultCNI: true
+  podSubnet: 192.168.0.0/16
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - {containerPort: 30080, hostPort: 8080, protocol: TCP}
+  - role: worker
+  - role: worker
+  - role: worker
