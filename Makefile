@@ -1,35 +1,60 @@
 APP := app/orders-api
-IMG ?= orders-api:local
+ERR ?= 0.5
+LAT ?= 300
 
-.PHONY: test run image cluster load deploy loadtest break heal down
+.PHONY: help test slo-test slo-gen image cluster pin-chart break heal status prom grafana alerts argocd down
 
-test:      ## unit tests with race detector
+help:      ## list targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+test:      ## Go unit tests with race detector
 	cd $(APP) && go vet ./... && go test -race -count=1 ./...
 
-run:       ## run locally on :8080
-	cd $(APP) && go run .
+slo-gen:   ## regenerate SLO rules + dashboard from tools/gen_slo.py
+	python3 tools/gen_slo.py gitops/apps/orders-api
 
-image:     ## build container
-	docker build -t $(IMG) --build-arg VERSION=local $(APP)
+slo-test:  ## validate + unit-test alert rules (needs promtool or docker)
+	@if command -v promtool >/dev/null; then \
+	  promtool check rules tests/slo-rules.yaml && promtool test rules tests/slo_test.yaml; \
+	else \
+	  docker run --rm -v "$(CURDIR)/tests:/t" --entrypoint promtool prom/prometheus:v3.5.0 check rules /t/slo-rules.yaml && \
+	  docker run --rm -v "$(CURDIR)/tests:/t" --entrypoint promtool prom/prometheus:v3.5.0 test rules /t/slo_test.yaml; \
+	fi
 
-cluster:   ## kind + Calico + Argo CD
+image:     ## build container locally
+	docker build -t orders-api:local --build-arg VERSION=local $(APP)
+
+cluster:   ## kind + Calico + metrics-server + Argo CD + root app
 	./scripts/bootstrap.sh
 
-load: image ## side-load local image into kind (no registry needed)
-	kind load docker-image $(IMG) --name sentinel
+pin-chart: ## pin kube-prometheus-stack to the latest published chart version
+	@V=$$(curl -s https://artifacthub.io/api/v1/packages/helm/prometheus-community/kube-prometheus-stack \
+	  | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])'); \
+	  test -n "$$V" || { echo "could not look up chart version"; exit 1; }; \
+	  sed -i -E "s/targetRevision: (CHART_VERSION|[0-9]+\.[0-9]+\.[0-9]+)( *# pinned.*)?$$/targetRevision: $$V      # pinned by: make pin-chart/" gitops/bootstrap/monitoring-app.yaml; \
+	  grep -n targetRevision gitops/bootstrap/monitoring-app.yaml | head -1
 
-deploy: load ## quick local deploy, bypassing GitOps (dev loop only)
-	kubectl kustomize gitops/apps/orders-api | sed 's#ghcr.io/popesurprise/orders-api:dev#$(IMG)#' | kubectl apply -f -
-	kubectl -n orders rollout status deploy/orders-api
+break:     ## inject faults on ALL pods (ERR=0.5 LAT=300 by default)
+	./scripts/faults.sh $(ERR) $(LAT)
 
-loadtest:  ## steady traffic (needs: kubectl port-forward -n orders svc/orders-api 8080:80)
-	while true; do curl -s -o /dev/null -X POST localhost:8080/orders -d '{"item":"garri","quantity":1}'; curl -s -o /dev/null localhost:8080/orders; done
+heal:      ## clear faults on all pods
+	./scripts/faults.sh 0 0
 
-break:     ## inject 20% errors + 300ms latency on one pod
-	curl -s -X PUT localhost:8080/admin/faults -d '{"error_rate":0.2,"latency_ms":300}'
+status:    ## Argo CD apps + SLO alert state
+	@kubectl -n argocd get applications
+	@echo; kubectl -n orders get pods -o wide
 
-heal:
-	curl -s -X PUT localhost:8080/admin/faults -d '{"error_rate":0,"latency_ms":0}'
+prom:      ## Prometheus UI  -> http://localhost:9090
+	kubectl -n monitoring port-forward svc/kps-prometheus 9090:9090
 
-down:
+grafana:   ## Grafana UI     -> http://localhost:3000 (admin / sentinel-admin)
+	kubectl -n monitoring port-forward svc/grafana 3000:80
+
+alerts:    ## Alertmanager   -> http://localhost:9093
+	kubectl -n monitoring port-forward svc/kps-alertmanager 9093:9093
+
+argocd:    ## Argo CD UI     -> https://localhost:8443
+	kubectl -n argocd port-forward svc/argocd-server 8443:443
+
+down:      ## delete the cluster
 	kind delete cluster --name sentinel

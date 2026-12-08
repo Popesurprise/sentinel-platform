@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loadgen
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/popesurprise/sentinel-platform.git
+    targetRevision: main
+    path: gitops/apps/loadgen
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: loadgen
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true]

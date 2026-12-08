@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
 - policies.yaml
 - deployment.yaml
+- monitoring.yaml
+- dashboard.yaml
 images:
 - name: ghcr.io/popesurprise/orders-api
   newName: ghcr.io/popesurprise/orders-api

@@ -1,0 +1,18 @@
+# App-of-apps: the ONLY thing applied by hand. Every Application in gitops/bootstrap/
+# is then created and kept in sync by Argo CD itself.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/popesurprise/sentinel-platform.git
+    targetRevision: main
+    path: gitops/bootstrap
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

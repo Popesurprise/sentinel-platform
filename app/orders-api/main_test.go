@@ -92,3 +92,18 @@ func TestReadiness(t *testing.T) {
 		t.Fatalf("want 200 when ready, got %d", r.StatusCode)
 	}
 }
+
+func TestStoreIsBounded(t *testing.T) {
+	s := &store{orders: map[string]Order{}}
+	h := s.handle(newFaults())
+	for i := 0; i < maxOrders+50; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(`{"item":"x","quantity":1}`))
+		h(httptest.NewRecorder(), req)
+	}
+	if got := len(s.orders); got != maxOrders {
+		t.Fatalf("want %d orders retained, got %d", maxOrders, got)
+	}
+	if _, ok := s.orders[orderID(1)]; ok {
+		t.Fatal("oldest order should have been evicted")
+	}
+}

@@ -1,0 +1,26 @@
+name: SLO rules
+
+on:
+  pull_request:
+    paths: ["tools/gen_slo.py", "tests/**", "gitops/apps/orders-api/monitoring.yaml", "gitops/apps/orders-api/dashboard.yaml", ".github/workflows/slo.yaml"]
+  push:
+    branches: [main]
+    paths: ["tools/gen_slo.py", "tests/**", "gitops/apps/orders-api/monitoring.yaml", "gitops/apps/orders-api/dashboard.yaml", ".github/workflows/slo.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generated files are up to date
+        run: |
+          pip install --quiet pyyaml
+          python3 tools/gen_slo.py gitops/apps/orders-api
+          git diff --exit-code || { echo "::error::Run 'make slo-gen' and commit the result"; exit 1; }
+      - name: promtool check + unit tests
+        run: |
+          docker run --rm -v "$PWD/tests:/t" --entrypoint promtool prom/prometheus:v3.5.0 check rules /t/slo-rules.yaml
+          docker run --rm -v "$PWD/tests:/t" --entrypoint promtool prom/prometheus:v3.5.0 test rules /t/slo_test.yaml

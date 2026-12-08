@@ -30,13 +30,14 @@ kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -n argocd --server-side -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 kubectl -n argocd rollout status deploy/argocd-server --timeout=300s
 
-echo ">> Register orders-api with Argo CD"
-kubectl apply -f "$ROOT/gitops/bootstrap/orders-api-app.yaml"
+echo ">> Hand over to GitOps: root app-of-apps (creates every Application in gitops/bootstrap/)"
+kubectl apply -f "$ROOT/gitops/root.yaml"
 
 PASS=$(kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)
 cat <<EOF
 
-Done. Argo CD UI:
-  kubectl -n argocd port-forward svc/argocd-server 8443:443
-  https://localhost:8443  (admin / $PASS)
+Done. Argo CD now installs monitoring, orders-api and loadgen from Git (allow ~5 min).
+  make status    # watch the apps go Synced/Healthy
+  make argocd    # https://localhost:8443  (admin / $PASS)
+  make grafana   # http://localhost:3000   (admin / sentinel-admin)
 EOF

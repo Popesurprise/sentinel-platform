@@ -1,0 +1,78 @@
+# promtool unit tests: prove each alert fires (and stays quiet) for known input.
+# Run: promtool test rules tests/slo_test.yaml
+rule_files: [slo-rules.yaml]
+evaluation_interval: 30s
+
+tests:
+  # 10 req/s healthy for 1h, then 5 req/s of 500s on top (33% errors = ~66x burn).
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="orders",route="/orders",code="200",job="orders-api"}'
+        values: '0+600x150'
+      - series: 'http_requests_total{namespace="orders",route="/orders",code="500",job="orders-api"}'
+        values: '0x60 0+300x90'
+      - series: 'up{namespace="orders",job="orders-api"}'
+        values: '1x150'
+    alert_rule_test:
+      - eval_time: 55m          # healthy: nothing fires
+        alertname: OrdersAPIAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 63m          # 3 min of errors: 5m window hot, 1h window not yet -> no page (no flapping on blips)
+        alertname: OrdersAPIAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 80m          # 20 min of errors: both windows over 14.4x -> page
+        alertname: OrdersAPIAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels: {severity: page, service: orders-api}
+      - eval_time: 80m
+        alertname: OrdersAPIDown
+        exp_alerts: []
+
+  # Errors stop at 80m: the 5m window clears fast, so the page resolves even though 1h is still hot.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{namespace="orders",route="/orders",code="200",job="orders-api"}'
+        values: '0+600x150'
+      - series: 'http_requests_total{namespace="orders",route="/orders",code="500",job="orders-api"}'
+        values: '0x60 0+300x20 6000x70'
+    alert_rule_test:
+      - eval_time: 79m
+        alertname: OrdersAPIAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels: {severity: page, service: orders-api}
+      - eval_time: 90m
+        alertname: OrdersAPIAvailabilityFastBurn
+        exp_alerts: []
+
+  # Every request slower than 250ms -> latency fast burn.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{namespace="orders",route="/orders"}'
+        values: '0+600x90'
+      - series: 'http_request_duration_seconds_bucket{namespace="orders",route="/orders",le="0.25"}'
+        values: '0+600x30 18000x60'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: OrdersAPILatencyFastBurn
+        exp_alerts: []
+      - eval_time: 60m          # 30 min all-slow: 1h window at 50%, below 72% (14.4 x 5%)
+        alertname: OrdersAPILatencyFastBurn
+        exp_alerts: []
+      - eval_time: 85m          # 55 min all-slow: 1h window ~92% -> page
+        alertname: OrdersAPILatencyFastBurn
+        exp_alerts:
+          - exp_labels: {severity: page, service: orders-api}
+
+  # No pod scrapeable -> OrdersAPIDown after 2 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="orders",job="orders-api"}'
+        values: '1x5 0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: OrdersAPIDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OrdersAPIDown
+        exp_alerts:
+          - exp_labels: {severity: page, service: orders-api}

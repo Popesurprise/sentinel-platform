@@ -1,0 +1,51 @@
+# Short, stable resource names: kps-prometheus, kps-alertmanager, grafana
+fullnameOverride: kps
+
+crds:
+  enabled: true
+
+# kind runs these control-plane parts inside the node container where Prometheus
+# cannot reach them. Scraping them only produces permanently-firing false alerts.
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 15d
+    # Pick up ServiceMonitors/PrometheusRules from ANY namespace, not just ones
+    # labelled for this Helm release. Teams ship their own monitoring with their app.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+      limits: {memory: 2Gi}
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}
+
+grafana:
+  fullnameOverride: grafana
+  adminPassword: sentinel-admin   # local lab only; Phase 4 moves secrets to External Secrets
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL        # apps ship dashboards as ConfigMaps in their own namespace

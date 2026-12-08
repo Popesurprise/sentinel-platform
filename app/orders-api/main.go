@@ -180,11 +180,17 @@ type Order struct {
 	Created  time.Time `json:"created"`
 }
 
+// maxOrders bounds memory: the store is a fixed-size window of the newest orders.
+// Without it, continuous load grows the map until the pod is OOM-killed.
+const maxOrders = 1000
+
 type store struct {
 	mu     sync.RWMutex
 	orders map[string]Order
 	seq    atomic.Uint64
 }
+
+func orderID(n uint64) string { return fmt.Sprintf("ord-%06d", n) }
 
 func (s *store) handle(f *faults) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -207,10 +213,14 @@ func (s *store) handle(f *faults) http.HandlerFunc {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "item and positive quantity required"})
 				return
 			}
-			o.ID = fmt.Sprintf("ord-%06d", s.seq.Add(1))
+			n := s.seq.Add(1)
+			o.ID = orderID(n)
 			o.Created = time.Now().UTC()
 			s.mu.Lock()
 			s.orders[o.ID] = o
+			if n > maxOrders {
+				delete(s.orders, orderID(n-maxOrders))
+			}
 			s.mu.Unlock()
 			writeJSON(w, http.StatusCreated, o)
 		default:
