@@ -5,7 +5,7 @@ set -euo pipefail
 
 CLUSTER=sentinel
 CALICO_VERSION=${CALICO_VERSION:-v3.28.2}
-ARGOCD_VERSION=${ARGOCD_VERSION:-v2.13.3}
+ARGOCD_VERSION=${ARGOCD_VERSION:-v3.x.y}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 need() { command -v "$1" >/dev/null || { echo "missing: $1" >&2; exit 1; }; }
