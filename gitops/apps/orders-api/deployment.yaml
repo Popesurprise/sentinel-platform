@@ -5,7 +5,6 @@ metadata:
   namespace: orders
   labels: {app.kubernetes.io/name: orders-api, app.kubernetes.io/part-of: sentinel}
 spec:
-  replicas: 3
   revisionHistoryLimit: 5
   strategy:
     type: RollingUpdate
