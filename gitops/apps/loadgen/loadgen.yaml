@@ -27,9 +27,11 @@ spec:
             - |
               URL=http://orders-api.orders.svc.cluster.local/orders
               while true; do
+                # Open-loop: fire on a fixed schedule, never wait for responses.
+                # Real users keep arriving when the service slows down.
                 curl -s -o /dev/null --max-time 3 -X POST "$URL" \
-                  -H 'Content-Type: application/json' -d '{"item":"garri","quantity":1}'
-                for i in 1 2 3; do curl -s -o /dev/null --max-time 3 "$URL"; done
+                  -H 'Content-Type: application/json' -d '{"item":"garri","quantity":1}' &
+                for i in 1 2 3; do curl -s -o /dev/null --max-time 3 "$URL" & done
                 sleep 0.3
               done
           resources:
