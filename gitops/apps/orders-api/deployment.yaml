@@ -37,7 +37,7 @@ spec:
           env:
             - {name: SHUTDOWN_DRAIN_SECONDS, value: "5"}
           resources:
-            requests: {cpu: 50m, memory: 32Mi}
+            requests: {cpu: 100m, memory: 32Mi}
             limits: {memory: 128Mi}
           readinessProbe:
             httpGet: {path: /readyz, port: http}
